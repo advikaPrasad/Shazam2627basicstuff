@@ -1,18 +1,24 @@
 package org.firstinspires.ftc.teamcode;
+
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
 
-@TeleOp(name="Shazam teleop")
-public class ShazamTeleop extends OpMode {
-    DcMotor frontLeftMotor;
-    DcMotor backLeftMotor;
-    DcMotor frontRightMotor;
-    DcMotor backRightMotor;
+import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver;
+import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
+import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
+import org.firstinspires.ftc.robotcore.external.navigation.Pose2D;
 
-    DcMotor intakeMotor;
-    DcMotor outakeMotor;
+@TeleOp(name="Shazam teleop thursday 2! ")
+public class ShazamTeleop extends OpMode {
+    private DcMotor frontLeftMotor;
+    private DcMotor backLeftMotor;
+    private DcMotor frontRightMotor;
+    private DcMotor backRightMotor;
+    private DcMotor intakeMotor;
+  //  private DcMotor agitatorMotor;
+    private DcMotor shooterMotor;
 
 
     @Override
@@ -24,32 +30,38 @@ public class ShazamTeleop extends OpMode {
 
         frontRightMotor.setDirection(DcMotorSimple.Direction.REVERSE);
         backRightMotor.setDirection(DcMotorSimple.Direction.REVERSE);
-
         intakeMotor = hardwareMap.dcMotor.get("intake");
-        outakeMotor = hardwareMap.dcMotor.get("outake");
+        shooterMotor = hardwareMap.dcMotor.get("shooter");
+
+        shooterMotor.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
+        shooterMotor.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
+
 
     }
     @Override
-    public void loop() {
+     public void loop() {
         double y = -gamepad1.left_stick_y;
         double x = gamepad1.left_stick_x;
-        double rx= gamepad1.right_stick_x;
+        double rx = gamepad1.right_stick_x;
 
-        frontLeftMotor.setPower(y + x + rx);
-        backLeftMotor.setPower(y - x + rx);
-        frontRightMotor.setPower(y - x - rx);
-        backRightMotor.setPower(y + x - rx);
+        double denominator = Math.max(Math.abs(y) + Math.abs(x) + Math.abs(rx), 1);
+        frontLeftMotor.setPower((y + x + rx) / denominator);
+        backLeftMotor.setPower((y - x + rx) / denominator);
+        frontRightMotor.setPower((y - x - rx) / denominator);
+        backRightMotor.setPower((y + x - rx) / denominator);
 
-        if (gamepad1.x) {
+        if (gamepad1.right_bumper ) {
             intakeMotor.setPower(1.0);
         } else {
-            intakeMotor.setPower(0.0)
+            intakeMotor.setPower(0.0);
         }
 
-        if(gamepad1.y) {
-            outakeMotor.setPower(1.0);
+        if (gamepad1.right_trigger > 0.1) {
+            shooterMotor.setPower(1.0);
         } else {
-            outakeMotor.setPower(0.0);
+            shooterMotor.setPower(0.0);
         }
+
+        telemetry.update();
     }
-}
+};
