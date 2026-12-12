@@ -1,102 +1,101 @@
 package org.firstinspires.ftc.teamcode;
 
+import com.acmerobotics.dashboard.config.Config;
+import com.qualcomm.hardware.rev.RevHubOrientationOnRobot;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
+import com.qualcomm.robotcore.hardware.IMU;
+import com.qualcomm.robotcore.util.ElapsedTime;
+import com.qualcomm.robotcore.util.Range;
 
-@Autonomous(name="Shazam Auto no od pod", group="Autonomous")
+import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
+
+@Autonomous(name = "Shazam Auto no od pod", group = "Autonomous")
+@Config
 public class ShazamAuto extends LinearOpMode {
-    private DcMotor frontLeftMotor;
-    private DcMotor backLeftMotor;
-    private DcMotor frontRightMotor;
-    private DcMotor backRightMotor;
-    private DcMotor intakeMotor;
-    private DcMotor agitatorMotor;
-    private DcMotor shooterMotor;
+    private static final int TARGET_TICKS = 2000;
+    private static final double DRIVE_POWER = 0.15;
+    private static final double HEADING_GAIN = 0.015;
+    private static final double MAX_CORRECTION = 0.05;
+    private static final double TIMEOUT_SECONDS = 20.0;
 
     @Override
     public void runOpMode() {
-        frontLeftMotor = hardwareMap.dcMotor.get("fl");
-        backLeftMotor = hardwareMap.dcMotor.get("bl");
-        frontRightMotor = hardwareMap.dcMotor.get("fr");
-        backRightMotor = hardwareMap.dcMotor.get("br");
+        DcMotor frontLeft = hardwareMap.get(DcMotor.class, "fl");
+        DcMotor backLeft = hardwareMap.get(DcMotor.class, "bl");
+        DcMotor frontRight = hardwareMap.get(DcMotor.class, "fr");
+        DcMotor backRight = hardwareMap.get(DcMotor.class, "br");
+        DcMotor[] driveMotors = {frontLeft, backLeft, frontRight, backRight};
 
-        frontRightMotor.setDirection(DcMotorSimple.Direction.REVERSE);
-        backRightMotor.setDirection(DcMotorSimple.Direction.REVERSE);
+        frontLeft.setDirection(DcMotorSimple.Direction.FORWARD);
+        backLeft.setDirection(DcMotorSimple.Direction.FORWARD);
+        frontRight.setDirection(DcMotorSimple.Direction.REVERSE);
+        backRight.setDirection(DcMotorSimple.Direction.REVERSE);
 
-        intakeMotor = hardwareMap.dcMotor.get("intake");
-        agitatorMotor = hardwareMap.dcMotor.get("agitator");
-        shooterMotor = hardwareMap.dcMotor.get("shooter");
+        for (DcMotor motor : driveMotors) {
+            motor.setPower(0);
+            motor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
+        }
+        frontLeft.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
+        for (DcMotor motor : driveMotors) {
+            motor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
+        }
 
-        shooterMotor.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
-        shooterMotor.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
+        IMU imu = hardwareMap.get(IMU.class, "imu");
+        // Match these directions to the Control Hub's physical mounting.
+        RevHubOrientationOnRobot hubOrientation = new RevHubOrientationOnRobot(
+                RevHubOrientationOnRobot.LogoFacingDirection.UP,
+                RevHubOrientationOnRobot.UsbFacingDirection.FORWARD);
+        if (!imu.initialize(new IMU.Parameters(hubOrientation))) {
+            telemetry.addLine("IMU initialization failed.");
+            telemetry.update();
+            return;
+        }
 
-        telemetry.addData("Status", "Auto Initialized (Fixed Shooter, No Pods). Ready!");
+        telemetry.addLine("Ready to crawl forward 20 inches.");
         telemetry.update();
-
         waitForStart();
-
-        if (opModeIsActive()) {
-            driveForward(0.8, 0.35);
-            runShooter(2.0);
-            strafeSideways(1.0, -0.40);
+        if (!opModeIsActive()) {
+            return;
         }
 
-        stopAllMotors();
-    }
+        int ticks = frontRight.getCurrentPosition();
+        double startHeading = imu.getRobotYawPitchRollAngles().getYaw(AngleUnit.DEGREES);
+        ElapsedTime timer = new ElapsedTime();
+        try {
+            while (opModeIsActive() && ticks < TARGET_TICKS && timer.seconds() < TIMEOUT_SECONDS) {
+                double heading = imu.getRobotYawPitchRollAngles().getYaw(AngleUnit.DEGREES);
+                double error = AngleUnit.normalizeDegrees(startHeading - heading);
+                if (!Double.isFinite(error)) {
+                    telemetry.addLine("Invalid IMU heading.");
+                    return;
+                }
 
-    private void driveForward(double seconds, double power) {
-        double startTime = getRuntime();
-        while (opModeIsActive() && (getRuntime() - startTime < seconds)) {
-            setDrivePower(power, power, power, power);
-            telemetry.addData("Action", "Driving Forward");
-            telemetry.addData("Elapsed (s)", getRuntime() - startTime);
-            telemetry.update();
-            idle();
-        }
-        setDrivePower(0, 0, 0, 0);
-    }
+                double correction = Range.clip(error * HEADING_GAIN, -MAX_CORRECTION, MAX_CORRECTION);
+                double leftPower = DRIVE_POWER - correction;
+                double rightPower = DRIVE_POWER + correction;
+                frontLeft.setPower(leftPower);
+                backLeft.setPower(leftPower);
+                frontRight.setPower(rightPower);
+                backRight.setPower(rightPower);
 
-    private void runShooter(double seconds) {
-        double startTime = getRuntime();
-        while (opModeIsActive() && (getRuntime() - startTime < seconds)) {
-            shooterMotor.setPower(1.0);
-            if (getRuntime() - startTime >= 0.4) {
-                agitatorMotor.setPower(1.0);
+                telemetry.addData("Front-left ticks", "%d / %d", ticks, TARGET_TICKS);
+                telemetry.addData("Heading error (deg)", "%.1f", error);
+                telemetry.update();
+                idle();
+                ticks = frontLeft.getCurrentPosition();
             }
-            telemetry.addData("Action", "Shooting");
-            telemetry.addData("Elapsed (s)", getRuntime() - startTime);
+            if (opModeIsActive()) {
+                telemetry.addLine(ticks >= TARGET_TICKS ? "Target reached." : "Drive timed out.");
+            }
+        } finally {
+            for (DcMotor motor : driveMotors) {
+                motor.setPower(0);
+            }
+            telemetry.addData("Final front-left ticks", "%d / %d", ticks, TARGET_TICKS);
             telemetry.update();
-            idle();
         }
-        agitatorMotor.setPower(0.0);
-        shooterMotor.setPower(0.0);
-    }
-
-    private void strafeSideways(double seconds, double strafePower) {
-        double startTime = getRuntime();
-        while (opModeIsActive() && (getRuntime() - startTime < seconds)) {
-            setDrivePower(strafePower, -strafePower, -strafePower, strafePower);
-            telemetry.addData("Action", "Strafing Sideways");
-            telemetry.addData("Elapsed (s)", getRuntime() - startTime);
-            telemetry.update();
-            idle();
-        }
-        setDrivePower(0, 0, 0, 0);
-    }
-
-    private void setDrivePower(double fl, double bl, double fr, double br) {
-        frontLeftMotor.setPower(fl);
-        backLeftMotor.setPower(bl);
-        frontRightMotor.setPower(fr);
-        backRightMotor.setPower(br);
-    }
-
-    private void stopAllMotors() {
-        setDrivePower(0, 0, 0, 0);
-        intakeMotor.setPower(0);
-        agitatorMotor.setPower(0);
-        shooterMotor.setPower(0);
     }
 }

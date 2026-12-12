@@ -1,5 +1,8 @@
 package org.firstinspires.ftc.teamcode;
 
+import com.acmerobotics.dashboard.FtcDashboard;
+import com.acmerobotics.dashboard.config.Config;
+import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.DcMotor;
@@ -11,6 +14,7 @@ import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.Pose2D;
 
 @TeleOp(name="Shazam teleop thursday 2! ")
+@Config
 public class ShazamTeleop extends OpMode {
     private DcMotor frontLeftMotor;
     private DcMotor backLeftMotor;
@@ -20,9 +24,16 @@ public class ShazamTeleop extends OpMode {
   //  private DcMotor agitatorMotor;
     private DcMotor shooterMotor;
 
+    FtcDashboard dashboard = FtcDashboard.getInstance();
+    public static double intakePower = 0.0;
+    public static double shooterPower = 0.0;
+
 
     @Override
     public void init() {
+        telemetry = new MultipleTelemetry(
+                telemetry, dashboard.getTelemetry()
+        );
         frontLeftMotor = hardwareMap.dcMotor.get("fl");
         backLeftMotor = hardwareMap.dcMotor.get("bl");
         frontRightMotor = hardwareMap.dcMotor.get("fr");
@@ -31,7 +42,7 @@ public class ShazamTeleop extends OpMode {
         frontRightMotor.setDirection(DcMotorSimple.Direction.REVERSE);
         backRightMotor.setDirection(DcMotorSimple.Direction.REVERSE);
         intakeMotor = hardwareMap.dcMotor.get("intake");
-        shooterMotor = hardwareMap.dcMotor.get("shooter");
+        shooterMotor = hardwareMap.dcMotor.get("outtake");
 
         shooterMotor.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
         shooterMotor.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
@@ -50,17 +61,23 @@ public class ShazamTeleop extends OpMode {
         frontRightMotor.setPower((y - x - rx) / denominator);
         backRightMotor.setPower((y + x - rx) / denominator);
 
-        if (gamepad1.right_bumper ) {
-            intakeMotor.setPower(1.0);
-        } else {
-            intakeMotor.setPower(0.0);
-        }
+//        if (gamepad1.right_bumper ) {
+//            intakePower = 1.0;
+//        } else {
+//            intakePower = 0.0;
+//        }
+//
+//        if (gamepad1.right_trigger > 0.1) {
+//            shooterPower = 1.0;
+//        } else {
+//            shooterPower = 0.0;
+//        }
 
-        if (gamepad1.right_trigger > 0.1) {
-            shooterMotor.setPower(1.0);
-        } else {
-            shooterMotor.setPower(0.0);
-        }
+        intakeMotor.setPower(intakePower);
+        shooterMotor.setPower(shooterPower);
+
+        telemetry.addData("intake power", intakePower);
+        telemetry.addData("shooter power", shooterPower);
 
         telemetry.update();
     }
